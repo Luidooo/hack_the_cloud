@@ -6,7 +6,7 @@
  */
 
 import React, { useState, useRef, useEffect } from 'react';
-import { Message, Attachment } from '@/lib/types';
+import { Message, Attachment, UserInfo } from '@/lib/types';
 import { generateUUID } from '@/lib/utils/uuid';
 import { sendMessage } from '@/lib/services/chatService';
 import ChatMessage from './ChatMessage';
@@ -14,11 +14,13 @@ import ChatMessage from './ChatMessage';
 interface ChatContainerProps {
   pendingAttachments: Attachment[];
   onClearAttachments: () => void;
+  userInfo: UserInfo;
 }
 
 export default function ChatContainer({
   pendingAttachments,
-  onClearAttachments
+  onClearAttachments,
+  userInfo
 }: ChatContainerProps) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputValue, setInputValue] = useState('');
@@ -57,7 +59,7 @@ export default function ChatContainer({
       const llmResponse = await sendMessage(
         messageContent,
         s3_paths,
-        { name: '', age: 0 }, // userInfo - contexto do usuário
+        userInfo, // userInfo com userId, name, age
         messages.length + 1 // segment_index para ordenar a transcrição
       );
 
@@ -107,10 +109,10 @@ export default function ChatContainer({
       {/* Header */}
       <div className="border-b border-[var(--border)] bg-[var(--background)] p-4">
         <h1 className="text-2xl font-bold text-[var(--foreground)]">
-          Copiloto Acadêmico
+          MeDescomplica
         </h1>
         <p className="text-sm text-[var(--secondary)] mt-1">
-          Seu assistente inteligente para pesquisa e aprendizado
+          Olá, {userInfo.name}! Seu assistente inteligente para pesquisa e aprendizado
         </p>
       </div>
 
@@ -133,7 +135,7 @@ export default function ChatContainer({
                 />
               </svg>
               <h2 className="text-xl font-semibold text-[var(--foreground)] mb-2">
-                Bem-vindo ao Copiloto Acadêmico
+                Bem-vindo ao MeDescomplica
               </h2>
               <p className="text-[var(--secondary)]">
                 Faça perguntas, anexe documentos ou peça ajuda com seus estudos.

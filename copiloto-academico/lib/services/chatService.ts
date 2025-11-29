@@ -11,7 +11,7 @@ import { ChatRequestPayload, ChatResponsePayload, UserInfo } from '@/lib/types';
 const API_ENDPOINT = process.env.NEXT_PUBLIC_CHAT_API_ENDPOINT || '';
 
 // System Prompt fixo - pode ser movido para variável de ambiente
-const SYSTEM_PROMPT = process.env.NEXT_PUBLIC_SYSTEM_PROMPT || `Você é o "Copiloto Acadêmico", um assistente de inteligência artificial desenvolvido para apoiar estudantes e profissionais em suas tarefas de aprendizado, pesquisa e produção acadêmica.
+const SYSTEM_PROMPT = process.env.NEXT_PUBLIC_SYSTEM_PROMPT || `Você é o "MeDescomplica", um assistente de inteligência artificial desenvolvido para apoiar estudantes e profissionais em suas tarefas de aprendizado, pesquisa e produção acadêmica.
 
 ## Suas Capacidades:
 

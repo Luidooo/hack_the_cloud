@@ -1,85 +1,79 @@
 /**
- * Serviço de Upload para S3
- * Utiliza Pre-signed URLs fornecidas pela Lambda Helper
+ * Serviço de Upload para AWS S3
+ * Utiliza AWS SDK diretamente no navegador (sem Lambda)
  *
- * Fluxo em 2 etapas:
- * 1. Solicitar URL pré-assinada do Lambda Helper (endpoint: /api/upload-url)
- * 2. Upload direto do Next.js para S3 usando URL pré-assinada
+ * Upload direto do navegador -> S3 usando credenciais AWS
+ * Arquivos são organizados por userId: s3://bucket/uploads/{userId}/arquivo.pdf
  */
 
-import { S3UploadRequestPayload, S3UploadResponsePayload } from '@/lib/types';
+import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
+import { getUserId } from './storageService';
 
-const API_ENDPOINT = process.env.NEXT_PUBLIC_S3_UPLOAD_API_ENDPOINT || '';
+const AWS_REGION = process.env.NEXT_PUBLIC_AWS_REGION || 'us-east-1';
+const S3_BUCKET = process.env.NEXT_PUBLIC_S3_BUCKET || 'attachments-unb';
 
 /**
- * Etapa 1: Obtém uma URL pré-assinada para upload no S3
- * Lambda Helper garante política de expiração curta (1 hora)
+ * Inicializa cliente S3 com credenciais
  */
-export async function getPreSignedUploadUrl(file: File): Promise<{ uploadUrl: string; s3_path: string }> {
-  const payload: S3UploadRequestPayload = {
-    fileName: file.name,
-    fileType: file.type,
-    fileSize: file.size
-  };
+function getS3Client(): S3Client {
+  const accessKeyId = process.env.NEXT_PUBLIC_AWS_ACCESS_KEY_ID;
+  const secretAccessKey = process.env.NEXT_PUBLIC_AWS_SECRET_ACCESS_KEY;
 
-  const response = await fetch(`${API_ENDPOINT}/upload-url`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(payload)
+  if (!accessKeyId || !secretAccessKey) {
+    throw new Error('Credenciais AWS não configuradas. Configure NEXT_PUBLIC_AWS_ACCESS_KEY_ID e NEXT_PUBLIC_AWS_SECRET_ACCESS_KEY');
+  }
+
+  return new S3Client({
+    region: AWS_REGION,
+    credentials: {
+      accessKeyId,
+      secretAccessKey
+    }
   });
-
-  if (!response.ok) {
-    throw new Error('Falha ao obter URL de upload');
-  }
-
-  const data: S3UploadResponsePayload = await response.json();
-
-  if (!data.success) {
-    throw new Error(data.error || 'Erro desconhecido ao obter URL');
-  }
-
-  return {
-    uploadUrl: data.uploadUrl,
-    s3_path: data.s3Path
-  };
 }
 
 /**
- * Etapa 2: Upload direto para S3
- * O arquivo local (fileObject) é enviado diretamente do Next.js para o S3
- */
-export async function uploadDirectToS3(uploadUrl: string, file: File): Promise<void> {
-  const uploadResponse = await fetch(uploadUrl, {
-    method: 'PUT',
-    headers: {
-      'Content-Type': file.type,
-    },
-    body: file
-  });
-
-  if (!uploadResponse.ok) {
-    throw new Error('Falha ao fazer upload para S3');
-  }
-}
-
-/**
- * Função completa: Obtém URL pré-assinada + Upload
- * Retorna o s3_path para armazenar na lista de attachments
+ * Upload direto para S3 usando AWS SDK
+ * Path: uploads/{userId}/{timestamp}-{filename}
+ * Retorna s3_path completo
  */
 export async function uploadFileToS3(file: File): Promise<string> {
   try {
-    // Etapa 1: Obter URL pré-assinada
-    const { uploadUrl, s3_path } = await getPreSignedUploadUrl(file);
+    const userId = getUserId();
+    if (!userId) {
+      throw new Error('Usuário não identificado. Por favor, recarregue a página.');
+    }
 
-    // Etapa 2: Upload direto para o S3
-    await uploadDirectToS3(uploadUrl, file);
+    // Gerar path no S3: /uploads/{userId}/{timestamp}-{filename}
+    const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const s3Key = `uploads/${userId}/${timestamp}-${file.name}`;
 
-    // Etapa 3: Retornar o s3_path para armazenamento local
+    // Converter File para ArrayBuffer
+    const fileBuffer = await file.arrayBuffer();
+
+    // Criar comando de upload
+    const command = new PutObjectCommand({
+      Bucket: S3_BUCKET,
+      Key: s3Key,
+      Body: new Uint8Array(fileBuffer),
+      ContentType: file.type,
+      Metadata: {
+        'original-filename': file.name,
+        'user-id': userId,
+        'upload-timestamp': timestamp
+      }
+    });
+
+    // Executar upload
+    const s3Client = getS3Client();
+    await s3Client.send(command);
+
+    // Retornar s3_path completo
+    const s3_path = `s3://${S3_BUCKET}/${s3Key}`;
     return s3_path;
+
   } catch (error) {
-    console.error('Erro no upload:', error);
+    console.error('Erro no upload para S3:', error);
     throw error;
   }
 }

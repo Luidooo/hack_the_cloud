@@ -65,7 +65,7 @@ export default function ChatMessage({ message }: ChatMessageProps) {
                 message.fromAssistant ? 'text-[var(--secondary)]' : 'text-white/80'
               }`}
             >
-              {message.fromAssistant ? 'Copiloto Acadêmico' : 'Você'}
+              {message.fromAssistant ? 'MeDescomplica' : 'Você'}
             </span>
           </div>
 

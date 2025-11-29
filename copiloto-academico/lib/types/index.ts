@@ -1,5 +1,5 @@
 /**
- * Tipos e Interfaces para o Copiloto Acadêmico
+ * Tipos e Interfaces para o MeDescomplica
  * Gerenciamento de estado local (stateless backend)
  */
 
