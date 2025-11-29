@@ -6,7 +6,7 @@
  */
 
 import React, { useState, useRef, useEffect } from 'react';
-import { Message, Attachment } from '@/lib/types';
+import { Message, Attachment, UserInfo } from '@/lib/types';
 import { generateUUID } from '@/lib/utils/uuid';
 import { sendMessage } from '@/lib/services/chatService';
 import ChatMessage from './ChatMessage';
@@ -14,11 +14,13 @@ import ChatMessage from './ChatMessage';
 interface ChatContainerProps {
   pendingAttachments: Attachment[];
   onClearAttachments: () => void;
+  userInfo: UserInfo;
 }
 
 export default function ChatContainer({
   pendingAttachments,
-  onClearAttachments
+  onClearAttachments,
+  userInfo
 }: ChatContainerProps) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputValue, setInputValue] = useState('');
@@ -52,36 +54,12 @@ export default function ChatContainer({
     setIsLoading(true);
 
     try {
-      // Enviar para o backend (AWS Lambda/Bedrock)
-      // Seguindo estrutura: sendMessage(messageContent, s3_paths, userInfo, segment_index)
-      // Tentamos recuperar `userInfo` do localStorage (fluxo onde a tela inicial já salvou nome/age).
-      // Se não existir, garantimos um `userId` persistido e enviamos um objeto mínimo.
-      let userInfo: { userId: string; name: string; age: number } | null = null;
-      try {
-        if (typeof window !== 'undefined') {
-          const stored = localStorage.getItem('copiloto_userInfo');
-          if (stored) {
-            userInfo = JSON.parse(stored);
-          } else {
-            // Buscar userId persistido ou gerar um novo e salvar
-            let userId = localStorage.getItem('copiloto_userId');
-            if (!userId) {
-              userId = generateUUID();
-              localStorage.setItem('copiloto_userId', userId);
-            }
-            userInfo = { userId, name: '', age: 0 };
-          }
-        }
-      } catch (e) {
-        console.warn('Erro ao recuperar/salvar userInfo no localStorage', e);
-      }
-
+      // Enviar para Bedrock Agent via Server Action
+      // sessionId = userId para manter histórico da conversa
       const llmResponse = await sendMessage(
         messageContent,
         s3_paths,
-        // Garantir que enviamos um objeto com userId — a API espera `UserInfo` completo
-        userInfo as any,
-        messages.length + 1 // segment_index para ordenar a transcrição
+        userInfo // userInfo com userId, name, age (userId usado como sessionId)
       );
 
       // Criar mensagem do assistente
@@ -130,10 +108,10 @@ export default function ChatContainer({
       {/* Header */}
       <div className="border-b border-[var(--border)] bg-[var(--background)] p-4">
         <h1 className="text-2xl font-bold text-[var(--foreground)]">
-          Copiloto Acadêmico
+          MeDescomplica
         </h1>
         <p className="text-sm text-[var(--secondary)] mt-1">
-          Seu assistente inteligente para pesquisa e aprendizado
+          Olá, {userInfo.name}! Seu assistente inteligente para pesquisa e aprendizado
         </p>
       </div>
 
@@ -156,7 +134,7 @@ export default function ChatContainer({
                 />
               </svg>
               <h2 className="text-xl font-semibold text-[var(--foreground)] mb-2">
-                Bem-vindo ao Copiloto Acadêmico
+                Bem-vindo ao MeDescomplica
               </h2>
               <p className="text-[var(--secondary)]">
                 Faça perguntas, anexe documentos ou peça ajuda com seus estudos.

@@ -1,14 +1,14 @@
 /**
- * Serviço de Upload para S3
- * Utiliza Pre-signed URLs fornecidas pela Lambda Helper
+ * Serviço de Upload para AWS S3
+ * Utiliza Server Action do Next.js
  *
- * Fluxo em 2 etapas:
- * 1. Solicitar URL pré-assinada do Lambda Helper (endpoint: /api/upload-url)
- * 2. Upload direto do Next.js para S3 usando URL pré-assinada
+ * Cliente envia arquivo -> Server Action -> S3
+ * Credenciais AWS ficam apenas no servidor (seguro)
  */
 
 import { S3UploadRequestPayload, S3UploadResponsePayload } from '@/lib/types';
 import { generateUUID } from '@/lib/utils/uuid';
+import { getUserId } from './storageService';
 
 const API_ENDPOINT = process.env.NEXT_PUBLIC_S3_UPLOAD_API_ENDPOINT || '';
 
@@ -17,33 +17,9 @@ const API_ENDPOINT = process.env.NEXT_PUBLIC_S3_UPLOAD_API_ENDPOINT || '';
  * Lambda Helper garante política de expiração curta (1 hora)
  */
 export async function getPreSignedUploadUrl(file: File): Promise<{ uploadUrl: string; s3_path: string }> {
-  // Garantir que enviamos um userId conforme a interface exige.
-  // Tentamos recuperar userInfo do localStorage (fluxo cliente). Se não houver, geramos e persistimos um userId.
-  let userId = '';
-  try {
-    if (typeof window !== 'undefined') {
-      const stored = localStorage.getItem('copiloto_userInfo');
-      if (stored) {
-        try {
-          const parsed = JSON.parse(stored);
-          if (parsed && parsed.userId) userId = parsed.userId;
-        } catch {}
-      }
-
-      if (!userId) {
-        userId = localStorage.getItem('copiloto_userId') || '';
-      }
-
-      if (!userId) {
-        userId = generateUUID();
-        localStorage.setItem('copiloto_userId', userId);
-      }
-    } else {
-      // Ambiente server-side: gerar um id temporário (não persistido)
-      userId = generateUUID();
-    }
-  } catch (e) {
-    console.warn('Erro ao acessar localStorage para userId, gerando novo id', e);
+  let userId = getUserId();
+  
+  if (!userId) {
     userId = generateUUID();
   }
 
@@ -102,16 +78,11 @@ export async function uploadDirectToS3(uploadUrl: string, file: File): Promise<v
  */
 export async function uploadFileToS3(file: File): Promise<string> {
   try {
-    // Etapa 1: Obter URL pré-assinada
     const { uploadUrl, s3_path } = await getPreSignedUploadUrl(file);
-
-    // Etapa 2: Upload direto para o S3
     await uploadDirectToS3(uploadUrl, file);
-
-    // Etapa 3: Retornar o s3_path para armazenamento local
     return s3_path;
   } catch (error) {
-    console.error('Erro no upload:', error);
+    console.error('Erro no upload para S3:', error);
     throw error;
   }
 }

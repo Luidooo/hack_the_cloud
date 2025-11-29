@@ -4,18 +4,33 @@ Este documento descreve a arquitetura implementada do Copiloto Acadêmico, segui
 
 ## Modelo de Dados
 
-### Estado Local (Frontend - React useState)
+### Estado Local (Frontend - React useState + localStorage)
 
 O estado da aplicação é mantido **apenas localmente** no navegador:
 
 ```typescript
 // Estado gerenciado no componente principal (app/page.tsx)
 {
-  userInfo: { name: string, age: number },  // Contexto do usuário
-  messageList: Array<Message>,               // Histórico de conversação
-  attachments: Array<Attachment>            // Arquivos anexados localmente
+  userInfo: {
+    userId: string,  // UUID gerado na primeira visita (localStorage)
+    name: string,    // Nome do usuário (localStorage)
+    age: number      // Idade do usuário (localStorage)
+  },
+  messageList: Array<Message>,               // Histórico de conversação (memória)
+  attachments: Array<Attachment>            // Arquivos anexados (memória)
 }
 ```
+
+### Sistema de Identificação de Usuário
+
+Na primeira visita, o usuário é solicitado a fornecer:
+- **Nome** e **Idade** (formulário modal)
+- **UUID** é gerado automaticamente e armazenado no `localStorage`
+
+**Persistência:**
+- Dados salvos em `localStorage` (sobrevivem a recarregamentos)
+- UUID usado para organizar arquivos no S3: `s3://bucket/uploads/{userId}/arquivo.pdf`
+- Permite políticas de acesso e lifecycle baseadas em usuário
 
 ### Interfaces TypeScript
 
@@ -65,6 +80,7 @@ const { uploadUrl, s3_path } = await getPreSignedUploadUrl(file);
 **Payload de Requisição:**
 ```json
 {
+  "userId": "uuid-123-456-789",
   "fileName": "documento.pdf",
   "fileType": "application/pdf",
   "fileSize": 1024000
@@ -75,10 +91,15 @@ const { uploadUrl, s3_path } = await getPreSignedUploadUrl(file);
 ```json
 {
   "success": true,
-  "uploadUrl": "https://bucket.s3.amazonaws.com/uploads/...?signature=...",
-  "s3Path": "s3://bucket/uploads/20250129-documento.pdf"
+  "uploadUrl": "https://bucket.s3.amazonaws.com/uploads/uuid-123/.../...?signature=...",
+  "s3Path": "s3://bucket/uploads/uuid-123/20250129-documento.pdf"
 }
 ```
+
+**Organização no S3:**
+- Arquivos são organizados por `userId`: `/uploads/{userId}/arquivo.pdf`
+- Facilita políticas de lifecycle e acesso por usuário
+- Lambda Helper deve implementar a lógica de path
 
 **Etapa 2: Upload Direto para S3**
 ```typescript
@@ -130,8 +151,12 @@ sendMessage(
 {
   "query": "Explique este documento",
   "context": "Você é o Copiloto Acadêmico...",
-  "userInfo": { "name": "", "age": 0 },
-  "s3_paths": ["s3://bucket/uploads/doc.pdf"],
+  "userInfo": {
+    "userId": "uuid-123-456-789",
+    "name": "João",
+    "age": 25
+  },
+  "s3_paths": ["s3://bucket/uploads/uuid-123/doc.pdf"],
   "segment_index": 1
 }
 ```
@@ -311,14 +336,39 @@ app/page.tsx (Estado Principal)
 
 ## Fluxo Completo de Uso
 
+### Primeira Visita
+
+1. **Modal de Boas-vindas**
+   ```
+   Abre Modal → Usuário digita nome + idade → Gera UUID → Salva localStorage
+   ```
+
+2. **localStorage persistido**
+   ```
+   {
+     "userId": "uuid-123-456-789",
+     "name": "João",
+     "age": 25
+   }
+   ```
+
+### Próximas Visitas
+
+1. **Verifica localStorage**
+   ```
+   getUserInfo() → Carrega dados salvos → Inicia aplicação diretamente
+   ```
+
+### Operações
+
 1. **Usuário anexa documento**
    ```
-   Upload → Lambda S3 → Pre-signed URL → Upload Direto → s3_path armazenado
+   Upload → Lambda S3 (+ userId) → Pre-signed URL → Upload Direto → s3://bucket/uploads/{userId}/arquivo.pdf
    ```
 
 2. **Usuário envia mensagem**
    ```
-   sendMessage → Lambda Chat → Processa S3 → Bedrock → Resposta
+   sendMessage (+ userInfo) → Lambda Chat → Processa S3 → Bedrock → Resposta
    ```
 
 3. **Usuário clica "Ouvir"**
@@ -329,8 +379,9 @@ app/page.tsx (Estado Principal)
 4. **Limpeza automática**
    ```
    - Anexos limpos após envio da mensagem
-   - S3 expira arquivos em 24h
+   - S3 expira arquivos em 24h (lifecycle policy por userId)
    - Áudio expira em 1h
+   - localStorage persiste até limpeza manual do navegador
    ```
 
 ## Observações Importantes

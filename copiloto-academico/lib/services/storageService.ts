@@ -6,7 +6,7 @@
 import { UserInfo } from '@/lib/types';
 import { generateUUID } from '@/lib/utils/uuid';
 
-const STORAGE_KEY = 'copiloto_academico_user';
+const STORAGE_KEY = 'medescomplica_user';
 
 /**
  * Obtém UserInfo do localStorage
