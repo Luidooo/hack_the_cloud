@@ -54,13 +54,12 @@ export default function ChatContainer({
     setIsLoading(true);
 
     try {
-      // Enviar para o backend (AWS Lambda/Bedrock)
-      // Seguindo estrutura: sendMessage(messageContent, s3_paths, userInfo, segment_index)
+      // Enviar para Bedrock Agent via Server Action
+      // sessionId = userId para manter histórico da conversa
       const llmResponse = await sendMessage(
         messageContent,
         s3_paths,
-        userInfo, // userInfo com userId, name, age
-        messages.length + 1 // segment_index para ordenar a transcrição
+        userInfo // userInfo com userId, name, age (userId usado como sessionId)
       );
 
       // Criar mensagem do assistente
