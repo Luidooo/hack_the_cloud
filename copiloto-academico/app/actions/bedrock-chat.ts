@@ -7,9 +7,9 @@
 
 import { BedrockAgentRuntimeClient, InvokeAgentCommand } from '@aws-sdk/client-bedrock-agent-runtime';
 
-const AWS_REGION = process.env.AWS_REGION || 'us-west-2';
-const AGENT_ID = process.env.BEDROCK_AGENT_ID || 'OTEHJFN7VW';
-const AGENT_ALIAS_ID = process.env.BEDROCK_AGENT_ALIAS_ID || 'N0OABYHISN';
+const AWS_REGION = process.env.AWS_REGION || 'us-east-1';
+const AGENT_ID = process.env.BEDROCK_AGENT_ID;
+const AGENT_ALIAS_ID = process.env.BEDROCK_AGENT_ALIAS_ID;
 const AWS_ACCESS_KEY_ID = process.env.AWS_ACCESS_KEY_ID;
 const AWS_SECRET_ACCESS_KEY = process.env.AWS_SECRET_ACCESS_KEY;
 
@@ -71,10 +71,10 @@ export async function sendMessageToBedrock(request: ChatRequest): Promise<string
       agentAliasId: AGENT_ALIAS_ID,
       sessionId: request.sessionId,
       inputText: request.query,
-      //sessionState: Object.keys(sessionAttributes).length > 0 ? {
-        //sessionAttributes
-      //} : undefined,
-      //enableTrace: false // Desabilitar trace para simplificar
+      sessionState: Object.keys(sessionAttributes).length > 0 ? {
+        sessionAttributes
+      } : undefined,
+      enableTrace: false
     });
 
     const response = await client.send(command);
